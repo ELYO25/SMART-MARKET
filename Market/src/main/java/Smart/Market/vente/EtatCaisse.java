@@ -13,6 +13,7 @@ public record EtatCaisse(
         BigDecimal totalEntreesManuelles,
         BigDecimal totalSortiesManuelles,
         BigDecimal totalVentes,
+        BigDecimal totalRemboursements,
         BigDecimal soldeTheoriqueManuel,
         BigDecimal soldeTheorique,
         Instant fermeLe,
