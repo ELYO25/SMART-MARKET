@@ -4,22 +4,18 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/ventes")
 public class VenteController {
-    private final VenteService service;
 
-    public VenteController(VenteService service) {
+    private final VenteService service;
+    private final VenteCaisseService caisse;
+
+    public VenteController(VenteService service, VenteCaisseService caisse) {
         this.service = service;
+        this.caisse = caisse;
     }
 
     @PostMapping
@@ -27,7 +23,7 @@ public class VenteController {
     public VenteService.VenteDto creer(
             @RequestBody VenteService.Demande demande,
             Authentication authentication) {
-        return service.creer(demande, authentication.getName());
+        return caisse.creer(demande, authentication.getName());
     }
 
     @GetMapping("/{id}")

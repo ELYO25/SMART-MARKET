@@ -12,8 +12,11 @@ public record EtatCaisse(
         BigDecimal fondInitial,
         BigDecimal totalEntreesManuelles,
         BigDecimal totalSortiesManuelles,
+        BigDecimal totalVentes,
         BigDecimal soldeTheoriqueManuel,
+        BigDecimal soldeTheorique,
         Instant fermeLe,
         String fermePar,
         BigDecimal montantCompte,
-        BigDecimal ecartManuel) {}
+        BigDecimal ecartManuel,
+        BigDecimal ecart) {}
