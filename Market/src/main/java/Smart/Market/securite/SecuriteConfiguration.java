@@ -62,6 +62,8 @@ public class SecuriteConfiguration {
                         .hasAuthority("ADMINISTRATION")
                     .requestMatchers("/api/ventes", "/api/ventes/**")
                         .hasAuthority("ADMINISTRATION")
+                    .requestMatchers("/api/gestion", "/api/gestion/**")
+                        .hasAuthority("ADMINISTRATION")
                     .anyRequest().denyAll())
             .addFilterBefore(
                     new FiltreJeton(jetonService),
