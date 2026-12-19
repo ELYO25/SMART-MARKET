@@ -9,5 +9,10 @@ public record DemandeFacture(
         UUID commandeId,
         String numero,
         LocalDate dateFacture,
-        BigDecimal montant) {
+        BigDecimal montant,
+        LocalDate dateEcheance) {
+    public DemandeFacture(UUID cleOperation, UUID commandeId, String numero,
+                          LocalDate dateFacture, BigDecimal montant) {
+        this(cleOperation, commandeId, numero, dateFacture, montant, null);
+    }
 }

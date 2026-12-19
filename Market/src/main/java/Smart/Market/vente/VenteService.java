@@ -11,10 +11,12 @@ import Smart.Market.stock.StockService;
 import jakarta.persistence.EntityManager;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,7 +60,12 @@ public class VenteService {
     public record Demande(
             UUID cleOperation,
             BigDecimal montantRecu,
-            List<LigneDemandee> lignes) {
+            List<LigneDemandee> lignes,
+            BigDecimal montantRemise,
+            String motifRemise) {
+        public Demande(UUID cleOperation, BigDecimal montantRecu, List<LigneDemandee> lignes) {
+            this(cleOperation, montantRecu, lignes, null, null);
+        }
     }
 
     public record LigneDto(
@@ -89,7 +96,16 @@ public class VenteService {
             BigDecimal montantRecu,
             BigDecimal monnaieRendue,
             List<LigneDto> lignes,
-            List<SortieDto> sorties) {
+            List<SortieDto> sorties,
+            BigDecimal montantRemise,
+            String motifRemise) {
+        public VenteDto(UUID id, UUID cleOperation, String reference, String creePar,
+                        Instant creeLe, BigDecimal total, String moyenPaiement,
+                        BigDecimal montantRecu, BigDecimal monnaieRendue,
+                        List<LigneDto> lignes, List<SortieDto> sorties) {
+            this(id, cleOperation, reference, creePar, creeLe, total, moyenPaiement,
+                    montantRecu, monnaieRendue, lignes, sorties, BigDecimal.ZERO.setScale(2), null);
+        }
     }
 
     public record ResumeVente(
@@ -137,13 +153,32 @@ public class VenteService {
                 2,
                 false);
 
-        BigDecimal total = lignes.stream()
+        BigDecimal sousTotal = lignes.stream()
                 .map(LigneValidee::sousTotal)
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
 
-        if (total.precision() > 19) {
+        if (sousTotal.precision() > 19) {
             throw erreur(HttpStatus.BAD_REQUEST, "Le total est trop élevé.");
         }
+
+        BigDecimal remise = demande.montantRemise() == null
+                ? BigDecimal.ZERO.setScale(2)
+                : decimal(demande.montantRemise(), "La remise", 2, false);
+        String motifRemise = demande.motifRemise() == null ? null : demande.motifRemise().trim();
+        if (remise.compareTo(sousTotal) > 0) {
+            throw erreur(HttpStatus.BAD_REQUEST, "La remise dépasse le sous-total.");
+        }
+        if (remise.signum() > 0 && (motifRemise == null || motifRemise.isBlank()
+                || motifRemise.length() > 500)) {
+            throw erreur(HttpStatus.BAD_REQUEST, "Le motif de remise est obligatoire (500 caractères maximum).");
+        }
+        if (remise.signum() == 0) {
+            if (motifRemise != null && !motifRemise.isBlank()) {
+                throw erreur(HttpStatus.BAD_REQUEST, "Un motif exige une remise supérieure à zéro.");
+            }
+            motifRemise = null;
+        }
+        BigDecimal total = sousTotal.subtract(remise);
 
         if (recu.compareTo(total) < 0) {
             throw erreur(
@@ -154,18 +189,18 @@ public class VenteService {
         Vente precedente = trouverParCle(demande.cleOperation());
 
         if (precedente != null) {
-            return verifierRepetition(precedente, lignes, recu, auteurValide);
+            return verifierRepetition(precedente, lignes, recu, remise, motifRemise, auteurValide);
         }
 
         Map<UUID, Article> verrouilles = verrouillerArticles(lignes);
         precedente = trouverParCle(demande.cleOperation());
 
         if (precedente != null) {
-            return verifierRepetition(precedente, lignes, recu, auteurValide);
+            return verifierRepetition(precedente, lignes, recu, remise, motifRemise, auteurValide);
         }
 
         List<SortiePlanifiee> sorties = new ArrayList<>();
-        LocalDate aujourdhui = LocalDate.now();
+        LocalDate aujourdhui = LocalDate.now(PromotionService.FUSEAU);
 
         for (LigneValidee ligne : lignes) {
             Article article = verrouilles.get(ligne.articleId());
@@ -174,7 +209,10 @@ public class VenteService {
                 throw erreur(HttpStatus.CONFLICT, "Un article est désactivé.");
             }
 
-            if (article.getPrixVente().compareTo(ligne.prix()) != 0) {
+            Promotion promotion = PromotionService.active(em, article.getId(), aujourdhui);
+            BigDecimal prixApplicable = promotion == null
+                    ? article.getPrixVente() : article.getPrixVente().min(promotion.prixPromotionnel);
+            if (prixApplicable.compareTo(ligne.prix()) != 0) {
                 throw erreur(
                         HttpStatus.CONFLICT,
                         "Le prix d'un article a changé. Recharge le panier.");
@@ -192,18 +230,25 @@ public class VenteService {
                 auteurValide,
                 total,
                 recu);
+        vente.montantRemise = remise;
+        vente.motifRemise = motifRemise;
 
-        for (LigneValidee ligne : lignes) {
+        List<BigDecimal> remises = repartirRemise(
+                lignes.stream().map(LigneValidee::sousTotal).toList(), remise);
+        for (int i = 0; i < lignes.size(); i++) {
+            LigneValidee ligne = lignes.get(i);
             Article article = verrouilles.get(ligne.articleId());
 
-            vente.lignes.add(new Vente.Ligne(
+            Vente.Ligne ligneVente = new Vente.Ligne(
                     article.getId(),
                     article.getReference(),
                     article.getDesignation(),
                     article.getUnite(),
                     ligne.quantite(),
                     ligne.prix(),
-                    ligne.sousTotal()));
+                    ligne.sousTotal());
+            ligneVente.remiseLigne = remises.get(i);
+            vente.lignes.add(ligneVente);
         }
 
         em.persist(vente);
@@ -236,7 +281,43 @@ public class VenteService {
                 vente.id.toString(),
                 vente.reference));
 
+        if (remise.signum() > 0) {
+            audit.save(new JournalAudit(auteurValide, "REMISE_VENTE", "Vente",
+                    vente.id.toString(), "Remise : " + remise.toPlainString() + " Ar ; motif : " + motifRemise));
+        }
+
         return dto(vente);
+    }
+
+    static List<BigDecimal> repartirRemise(List<BigDecimal> sousTotaux, BigDecimal remise) {
+        BigInteger totalCentimes = sousTotaux.stream()
+                .map(valeur -> valeur.movePointRight(2).toBigIntegerExact())
+                .reduce(BigInteger.ZERO, BigInteger::add);
+        BigInteger remiseCentimes = remise.movePointRight(2).toBigIntegerExact();
+        List<BigInteger> parts = new ArrayList<>();
+        List<BigInteger> restes = new ArrayList<>();
+        BigInteger alloue = BigInteger.ZERO;
+        for (BigDecimal sousTotal : sousTotaux) {
+            BigInteger[] division = totalCentimes.signum() == 0
+                    ? new BigInteger[]{BigInteger.ZERO, BigInteger.ZERO}
+                    : sousTotal.movePointRight(2).toBigIntegerExact()
+                            .multiply(remiseCentimes).divideAndRemainder(totalCentimes);
+            parts.add(division[0]);
+            restes.add(division[1]);
+            alloue = alloue.add(division[0]);
+        }
+        int restant = remiseCentimes.subtract(alloue).intValueExact();
+        List<Integer> ordre = new ArrayList<>();
+        for (int i = 0; i < sousTotaux.size(); i++) {
+            ordre.add(i);
+        }
+        ordre.sort(Comparator.<Integer, BigInteger>comparing(restes::get).reversed()
+                .thenComparingInt(Integer::intValue));
+        for (int i = 0; i < restant; i++) {
+            int index = ordre.get(i);
+            parts.set(index, parts.get(index).add(BigInteger.ONE));
+        }
+        return parts.stream().map(centimes -> new BigDecimal(centimes, 2)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -459,9 +540,14 @@ public class VenteService {
             Vente vente,
             List<LigneValidee> lignes,
             BigDecimal recu,
+            BigDecimal remise,
+            String motifRemise,
             String auteur) {
         if (!vente.creePar.equals(auteur)
                 || vente.montantRecu.compareTo(recu) != 0
+                || (vente.montantRemise == null ? BigDecimal.ZERO : vente.montantRemise)
+                        .compareTo(remise) != 0
+                || !Objects.equals(vente.motifRemise, motifRemise)
                 || vente.lignes.size() != lignes.size()) {
             throw erreur(
                     HttpStatus.CONFLICT,
@@ -529,6 +615,8 @@ public class VenteService {
                 vente.montantRecu,
                 vente.monnaieRendue,
                 lignes,
-                sorties);
+                sorties,
+                vente.montantRemise == null ? BigDecimal.ZERO.setScale(2) : vente.montantRemise,
+                vente.motifRemise);
     }
 }

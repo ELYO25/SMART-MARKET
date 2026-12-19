@@ -49,6 +49,11 @@ public class DocumentTicketService {
                             + " Ar = " + ligne.sousTotal().toPlainString() + " Ar");
         }
 
+        if (vente.montantRemise().signum() > 0) {
+            doc.ajouter("Sous-total : "
+                    + vente.total().add(vente.montantRemise()).toPlainString() + " Ar")
+                    .ajouter("Remise : " + vente.montantRemise().toPlainString() + " Ar");
+        }
         doc.ajouter("Total : " + vente.total().toPlainString() + " Ar")
                 .ajouter("Paiement : " + vente.moyenPaiement())
                 .ajouter("Reçu : " + vente.montantRecu().toPlainString() + " Ar")

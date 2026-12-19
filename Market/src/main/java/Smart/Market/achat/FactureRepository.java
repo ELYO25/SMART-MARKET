@@ -2,6 +2,7 @@ package Smart.Market.achat;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.time.LocalDate;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,9 @@ public interface FactureRepository extends Repository<Facture, UUID> {
             String numeroNormalise);
 
     Page<Facture> findAllByOrderByCreeLeDescIdDesc(Pageable page);
+
+    Page<Facture> findByDateEcheanceLessThanEqualOrderByDateEcheanceAscIdAsc(
+            LocalDate date, Pageable page);
 
     Facture save(Facture facture);
 }

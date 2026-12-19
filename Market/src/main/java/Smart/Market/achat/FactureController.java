@@ -1,6 +1,7 @@
 package Smart.Market.achat;
 
 import java.util.UUID;
+import java.time.LocalDate;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -45,6 +47,36 @@ public class FactureController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "taille", defaultValue = "20") int taille) {
         return service.lister(page, taille);
+    }
+
+    @GetMapping("/echeances")
+    public FactureService.PageFactures echeances(
+            @RequestParam("jusquAu") LocalDate jusquAu,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "taille", defaultValue = "20") int taille) {
+        return service.echeances(jusquAu, page, taille);
+    }
+
+    @PutMapping("/{id}/echeance")
+    public FactureDto modifierEcheance(
+            @PathVariable("id") UUID id,
+            @RequestBody FactureService.ModificationEcheance demande,
+            Authentication authentification) {
+        return service.modifierEcheance(id, demande, authentification.getName());
+    }
+
+    @PostMapping("/{id}/reglements-externes")
+    public FactureService.ReglementsFacture enregistrerReglementExterne(
+            @PathVariable("id") UUID id,
+            @RequestBody FactureService.DemandeReglement demande,
+            Authentication authentification) {
+        return service.enregistrerReglementExterne(id, demande, authentification.getName());
+    }
+
+    @GetMapping("/{id}/reglements-externes")
+    public FactureService.ReglementsFacture obtenirReglements(
+            @PathVariable("id") UUID id) {
+        return service.obtenirReglements(id);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

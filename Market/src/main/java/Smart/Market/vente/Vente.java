@@ -41,6 +41,12 @@ public class Vente {
     @Column(nullable = false, precision = 19, scale = 2, updatable = false)
     BigDecimal total;
 
+    @Column(name = "montant_remise", precision = 19, scale = 2, updatable = false)
+    BigDecimal montantRemise;
+
+    @Column(name = "motif_remise", length = 500, updatable = false)
+    String motifRemise;
+
     @Column(name = "moyen_paiement", nullable = false, length = 20, updatable = false)
     String moyenPaiement;
 
@@ -104,6 +110,9 @@ public class Vente {
 
         @Column(name = "sous_total", nullable = false, precision = 19, scale = 2)
         BigDecimal sousTotal;
+
+        @Column(name = "remise_ligne", precision = 19, scale = 2)
+        BigDecimal remiseLigne;
 
         protected Ligne() {
         }

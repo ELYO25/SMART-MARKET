@@ -16,5 +16,6 @@ public record FactureDto(
         LocalDate dateFacture,
         BigDecimal montant,
         Instant creeLe,
-        String creePar) {
+        String creePar,
+        LocalDate dateEcheance) {
 }
